@@ -540,7 +540,8 @@ button.primary{background:#d9603a;border-color:#d9603a;box-shadow:none}
   <h2 class="display">⌚ Garmin</h2>
   <p class="mute small">Bring in runs, vertical, distance, top speed and your track from your Garmin watch. On the Garmin Connect website open a ski activity, tap the ⚙️ gear icon, then <b>Export Original</b>. Pick the downloaded file (the .zip is fine) here.</p>
   <button id="gImport" class="primary" style="width:100%">📂 Import Garmin file</button>
-  <details id="gApiBox" style="margin-top:10px"><summary class="small">🔄 Auto-sync from Garmin (one-time setup)</summary>
+  <details id="gApiBox" style="margin-top:10px"><summary class="small">🔄 Auto-sync from Garmin (app owner only)</summary>
+    <p class="small" style="color:var(--warn)">This only works for the person who runs Ski Days on GitHub, because it uses their GitHub account. The GitHub link below won't open for anyone else. Everyone else: use <b>📂 Import Garmin file</b> above, which gets the same runs, vertical and track.</p>
     <ol class="small" style="padding-left:18px;line-height:1.5">
       <li>Make a <b>new</b> Personal API key at <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">connect.garmin.com → Personal API key</a>.</li>
       <li>Open <a href="https://github.com/klassen580/Ski-days-/settings/secrets/actions/new" target="_blank" rel="noopener">GitHub → your Ski Days repo → New secret</a>. Add <code>GARMIN_API_KEY</code> with the key. Add a second secret <code>GARMIN_PASSPHRASE</code> with a passphrase you make up.</li>
@@ -3839,8 +3840,9 @@ function renderHomeHelp(){
 }
 
 // ---------- Version tracker ----------
-const APP_VERSION = "2026-12-02c";
+const APP_VERSION = "2026-12-09a";
 const CHANGELOG = [
+  ["2026-12-09a", "Clearer Garmin setup", ["Garmin auto-sync is marked as app-owner only; everyone else uses Import Garmin file"]],
   ["2026-12-02c", "Pow alerts for everyone", ["Anyone using Ski Days can now turn on pow alerts right in Settings, no GitHub setup", "Send a test alert or turn alerts off with one tap"]],
   ["2026-12-02b", "Hardening + pow alerts", ["Real pow-day notifications on your phone, even with the app closed (Settings → Pow alerts)", "Log more than one hill on the same day", "Extra security lock-down: the app can only talk to the weather, avalanche and Reddit services it needs", "Garmin passphrase strength check", "Snow cards say when a hill's own report couldn't be read", "Reddit tips load faster and are remembered for a week"]],
   ["2026-12-02a", "Security fixes", ["Fixed a hole where a booby-trapped shared trip link could run code in the app", "The offline cache no longer grows every time the app opens"]],
