@@ -1,9 +1,0 @@
-name: Site check
-on: [push, workflow_dispatch]
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          curl -sS -D - -o /dev/null -X OPTIONS -H "Origin: https://skidays.goflywx.workers.dev" https://skidays-alerts.goflywx.workers.dev/subscribe || true
-          curl -sS -D - -H "Origin: https://skidays.goflywx.workers.dev" https://skidays-alerts.goflywx.workers.dev/vapid || true
