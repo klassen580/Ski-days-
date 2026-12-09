@@ -1,0 +1,11 @@
+name: Site check
+on: [push, workflow_dispatch]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sleep 60
+          for u in https://skidays.goflywx.workers.dev/ https://skidays.goflywx.workers.dev/snow-report.json https://skidays.goflywx.workers.dev/sw.js https://skidays.goflywx.workers.dev/manifest.webmanifest; do
+            echo "== $u"; curl -sS -o /tmp/b -D - "$u" | grep -iE "^HTTP|^location|^content-type"; head -c 80 /tmp/b; echo; done
+          echo "== CORS"; curl -sS -D - -o /dev/null -X OPTIONS -H "Origin: https://skidays.goflywx.workers.dev" https://skidays-alerts.goflywx.workers.dev/subscribe | grep -i "access-control-allow-origin"
