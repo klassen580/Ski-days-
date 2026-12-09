@@ -1,6 +1,8 @@
 # Ski Days - notes for Claude sessions
 
-Static PWA on GitHub Pages (served from `main`). No build step, no package.json, no framework.
+Static PWA on GitHub Pages (served from `main`). Also served at https://skidays.goflywx.workers.dev by the
+`skidays` Cloudflare Worker, which proxies GitHub Pages (a separate address = separate on-device data). Keep all
+app URLs relative so both addresses work. No build step, no package.json, no framework.
 
 ## Layout
 - `index.html` - the entire app (HTML + CSS + JS, ~3.9k lines). User data lives in the browser's

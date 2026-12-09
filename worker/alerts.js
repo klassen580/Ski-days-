@@ -71,7 +71,8 @@ const mountainToday = (now = Date.now()) => new Date(now - 7 * 3600e3).toISOStri
 const subId = async endpoint => b64u.enc(await crypto.subtle.digest("SHA-256", enc.encode(endpoint))).slice(0, 32);
 
 // ---------- HTTP API for the app ----------
-const cors = req => ({"Access-Control-Allow-Origin": req.headers.get("Origin") === APP_ORIGIN ? APP_ORIGIN : APP_ORIGIN, "Access-Control-Allow-Methods": "GET,POST,OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin"});
+const ALLOWED = [APP_ORIGIN, "https://skidays.goflywx.workers.dev"];   // the app is served from both addresses
+const cors = req => ({"Access-Control-Allow-Origin": ALLOWED.includes(req.headers.get("Origin")) ? req.headers.get("Origin") : APP_ORIGIN, "Access-Control-Allow-Methods": "GET,POST,OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Vary": "Origin"});
 const json = (req, obj, status = 200) => new Response(JSON.stringify(obj), {status, headers: {...cors(req), "Content-Type": "application/json", "Cache-Control": "no-store"}});
 function cleanSub(s){
   if (!s || typeof s.endpoint !== "string" || !s.keys || typeof s.keys.p256dh !== "string" || typeof s.keys.auth !== "string") return null;
