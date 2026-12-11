@@ -119,21 +119,29 @@ export function plausible(h, today){
   return true;
 }
 export async function refreshLive(env, now = Date.now()){
-  const today = mountainToday(now), done = {};
+  const today = mountainToday(now), done = {}, log = {};
   for (const [id, sources] of Object.entries(READERS)){
     for (const [url, read] of sources){
       try {
         const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + now, {headers: UA, cf: {cacheTtl: 0}});
-        if (!r.ok) continue;
-        const h = read(textOf(await r.text()), url);
-        if (!plausible(h, today)) continue;
-        const prev = await env.SUBS.get("live:" + id);
+        if (!r.ok){ log[url] = "HTTP " + r.status; continue; }
+        const page = await r.text(), h = read(textOf(page), url);
+        const prev = await env.SUBS.get("live:" + id), prevH = prev ? JSON.parse(JSON.parse(prev).body) : null;
+        if (h && !h.updated){
+          // Lake Louise's report page has no date. Date it the day these numbers first appeared, so last night's
+          // report isn't passed off as this morning's (and doesn't fire a second pow alert).
+          const strip = o => JSON.stringify({...o, updated: null, date_seen: null});
+          h.updated = prevH && strip(prevH) === strip(h) ? prevH.updated : today; h.date_seen = true;
+        }
+        if (!plausible(h, today)){ log[url] = "unreadable/implausible: " + JSON.stringify(h || null).slice(0, 300) + " | " + textOf(page).slice(0, 150); continue; }
+        log[url] = "ok " + h.updated;
         const body = JSON.stringify(h);
         if (!prev || JSON.parse(prev).body !== body) await env.SUBS.put("live:" + id, JSON.stringify({body, at: new Date(now).toISOString()}));
         done[id] = h.updated; break;
-      } catch(e){}
+      } catch(e){ log[url] = "error " + String(e).slice(0, 200); }
     }
   }
+  await env.SUBS.put("live:status", JSON.stringify({at: new Date(now).toISOString(), today, log}), {expirationTtl: 7 * 86400});
   return done;
 }
 // snow-report.json from GitHub with the live readings laid on top where they are newer
