@@ -733,6 +733,7 @@ function normalize(){
   state.trips = state.trips || []; state.bucket = state.bucket || [];
 }
 normalize();
+const ALERTS_API = "https://skidays-alerts.goflywx.workers.dev";   // pow alerts + live hill reports (worker/alerts.js)
 const hills = () => BUILTIN_HILLS.concat(state.customHills);
 const dayHills = d => [d.hill].concat(d.also || []);   // main hill first, then any others skied that day
 const dayHillNames = d => dayHills(d).map(id => hillById(id).name).join(" + ");
@@ -1189,7 +1190,6 @@ $("chSave").onclick = () => {
   if (report) report.at = 0; loadReport(false);   // pull snow data for the new hill
 };
 // ---------- Pow alerts: push notifications from the skidays-alerts Cloudflare Worker (worker/alerts.js) ----------
-const ALERTS_API = "https://skidays-alerts.goflywx.workers.dev";
 const paStore = { get(){ try { return JSON.parse(localStorage.getItem("skidays.alerts")) || {}; } catch(e){ return {}; } },
   set(o){ try { localStorage.setItem("skidays.alerts", JSON.stringify(o)); } catch(e){} } };
 const b64urlToBytes = s => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
@@ -1631,9 +1631,16 @@ function overlayOfficialDay(d){
 }
 async function loadOfficial(){
   try {
-    const r = await fetch(`snow-report.json?t=${Date.now()}`, {cache: "no-store"});
-    if (!r.ok) throw new Error(r.status);
-    official = await r.json();
+    // Live first: the Cloudflare worker re-reads Lake Louise and Sunshine every 10 minutes. Fall back to the
+    // hourly-ish GitHub copy if the worker can't be reached.
+    let data = null;
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+      const r = await fetch(`${ALERTS_API}/report?t=${Math.floor(Date.now() / 60000)}`, {signal: ctl.signal, credentials: "omit"});
+      clearTimeout(t); if (r.ok){ data = await r.json(); if (!data || !data.hills || !Object.keys(data.hills).length) data = null; }
+    } catch(e){}
+    if (!data){ const r = await fetch(`snow-report.json?t=${Date.now()}`, {cache: "no-store"}); if (!r.ok) throw new Error(r.status); data = await r.json(); }
+    official = data;
     try { localStorage.setItem("skidays.official", JSON.stringify(official)); } catch(e){}
   } catch(e){ /* not published yet or offline: keep the last copy */ }
   applyOfficial();
@@ -1652,7 +1659,7 @@ function hillPills(r){
 const hasHillMeasures = r => r && r.official && (r.official.mid_cm != null || r.official.new7_cm != null || r.official.season_cm != null);
 function sourceLine(r){
   const o = r && r.official;
-  if (o) return `<div class="srcLine ok">✅ ${esc(o.source_name && o.source_name !== "OnTheSnow" ? o.source_name : "Official hill report")} · ${fmtDate(o.updated)}${o.closed ? " · not open yet" : o.lifts_total ? ` · ${o.lifts_open}/${o.lifts_total} lifts open` : ""}${o.summit_cm != null ? ` · summit ${o.summit_cm} cm` : ""}${o.stale ? ` <span class="staleNote">· report may be out of date</span>` : ""}</div>`;
+  if (o) return `<div class="srcLine ok">✅ ${o.updated < todayStr() ? `<span style="color:var(--warn)">Yesterday's report (today's isn't posted yet)</span> · ` : ""}${esc(o.source_name && o.source_name !== "OnTheSnow" ? o.source_name : "Official hill report")} · ${fmtDate(o.updated)}${o.closed ? " · not open yet" : o.lifts_total ? ` · ${o.lifts_open}/${o.lifts_total} lifts open` : ""}${o.summit_cm != null ? ` · summit ${o.summit_cm} cm` : ""}${o.stale ? ` <span class="staleNote">· report may be out of date</span>` : ""}</div>`;
   const raw = official && official.hills && official.hills[r.id];
   if (raw && raw.stale) return `<div class="srcLine">📡 Forecast model estimate · <span style="color:var(--warn)">⚠️ the hill's own report couldn't be read${raw.stale_since ? ` since ${fmtDate(String(raw.stale_since).slice(0, 10))}` : ""}</span></div>`;
   return `<div class="srcLine">📡 Forecast model estimate${regionOf(hillById(r.id)) === "rockies" ? " · no hill report today" : ""}</div>`;
@@ -3840,8 +3847,9 @@ function renderHomeHelp(){
 }
 
 // ---------- Version tracker ----------
-const APP_VERSION = "2026-12-09a";
+const APP_VERSION = "2026-12-11a";
 const CHANGELOG = [
+  ["2026-12-11a", "Fresher snow reports", ["Lake Louise and Sunshine are now re-checked every 10 minutes, so the morning report shows up minutes after the hill posts it", "Pow alerts go out within about 10 minutes of the hill's report", "If today's report isn't out yet, the app now says it's showing yesterday's"]],
   ["2026-12-09a", "Clearer Garmin setup", ["Garmin auto-sync is marked as app-owner only; everyone else uses Import Garmin file"]],
   ["2026-12-02c", "Pow alerts for everyone", ["Anyone using Ski Days can now turn on pow alerts right in Settings, no GitHub setup", "Send a test alert or turn alerts off with one tap"]],
   ["2026-12-02b", "Hardening + pow alerts", ["Real pow-day notifications on your phone, even with the app closed (Settings → Pow alerts)", "Log more than one hill on the same day", "Extra security lock-down: the app can only talk to the weather, avalanche and Reddit services it needs", "Garmin passphrase strength check", "Snow cards say when a hill's own report couldn't be read", "Reddit tips load faster and are remembered for a week"]],

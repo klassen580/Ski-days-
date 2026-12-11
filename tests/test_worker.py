@@ -37,3 +37,22 @@ def test_worker_push_crypto(tmp_path):
         encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")), (h1 + "." + c1).encode(), ec.ECDSA(hashes.SHA256()))
     claims = json.loads(d(c1)); assert claims["aud"] == "https://web.push.apple.com" and claims["sub"].startswith("https://")
     assert out["due"] == ["louise"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_worker_resort_readers_match_python(tmp_path):
+    """worker/alerts.js re-implements the Lake Louise and Sunshine readers; they must read the fixtures the same way."""
+    import datetime, sys
+    sys.path.insert(0, os.path.join(HERE, "..", "scripts")); import scrape_snow as S
+    fx = os.path.join(HERE, "fixtures")
+    js = tmp_path / "p.mjs"
+    js.write_text("import * as W from %s; import fs from 'fs';\nconsole.log(JSON.stringify({louise: W.readLouise(W.textOf(fs.readFileSync(%s,'utf8')), 'u'), sunshine: W.readSunshine(W.textOf(fs.readFileSync(%s,'utf8')), 'u')}));"
+                  % (json.dumps("file://" + os.path.abspath(os.path.join(HERE, "..", "worker", "alerts.js"))), json.dumps(os.path.join(fx, "louise.html")), json.dumps(os.path.join(fx, "sunshine.html"))))
+    got = json.loads(subprocess.check_output(["node", str(js)]))
+    for hid, fn in S.RESORT_READERS.items():
+        orig = S.fetch
+        S.fetch = lambda url, hid=hid: open(os.path.join(fx, hid + ".html")).read()
+        try: want = fn(datetime.datetime(2026, 12, 11, 6))
+        finally: S.fetch = orig
+        want["url"] = "u"
+        assert got[hid] == want, hid

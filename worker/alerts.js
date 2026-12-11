@@ -1,4 +1,6 @@
-// Ski Days pow alerts: Cloudflare Worker (skidays-alerts).
+// Ski Days pow alerts + live hill reports: Cloudflare Worker (skidays-alerts).
+// Every 10 minutes it reads Lake Louise's and Sunshine's own snow reports (GitHub's hourly job is often hours late)
+// and keeps them in KV; GET /report serves snow-report.json with those live readings on top.
 // Anyone using the app can subscribe from Settings → Pow alerts. Every hour in the morning (Mountain time)
 // it reads the app's snow-report.json and sends a Web Push to each subscriber whose hills got enough new snow.
 // Bindings: SUBS (KV), VAPID_PUBLIC (plain text, base64url raw P-256 key), VAPID_PRIVATE_JWK (secret).
@@ -67,6 +69,89 @@ export function dueAlerts(report, prefs, today){
   }
   return out;
 }
+// ---------- live resort reports (ported from scripts/scrape_snow.py; keep the two in step) ----------
+const UA = {"User-Agent": "Mozilla/5.0 (compatible; SkiDaysBot/1.0; +https://klassen580.github.io/Ski-days-/)", "Accept": "text/html"};
+const ENT = {amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'", ndash: "-", mdash: "-", deg: "°"};
+export function textOf(page){
+  return page.replace(/<(script|style|noscript)[^>]*>[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCharCode(parseInt(n, 16)))
+    .replace(/&(\w+);/g, (m, n) => ENT[n.toLowerCase()] ?? m).replace(/\s+/g, " ").trim();
+}
+const MONTHS = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+export function findDate(t){
+  const m = t.match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/);
+  if (!m) return null;
+  const mo = MONTHS.indexOf(m[1].toLowerCase()) + 1, d = +m[2];
+  return d >= 1 && d <= 31 ? `${m[3]}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null;
+}
+export function cmAfter(label, t){ const m = t.match(new RegExp(label + "\\s*:?\\s*(\\d+(?:\\.\\d+)?)\\s*cm", "i")); return m ? Math.round(+m[1]) : null; }
+const clean = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
+export function readLouise(t, url){
+  const up_i = t.indexOf("Back Bowls"), mid_i = t.indexOf("Mid Mountain");
+  if (up_i < 0 || mid_i < 0) return null;
+  const [up, mid] = up_i < mid_i ? [t.slice(up_i, mid_i), t.slice(mid_i, mid_i + 600)] : [t.slice(up_i, up_i + 600), t.slice(mid_i, up_i)];
+  const out = {source_name: "Lake Louise snow report", url,
+    overnight_cm: cmAfter("Overnight", up), new24_cm: cmAfter("Last 24 Hours", up), new48_cm: cmAfter("Last 48 Hours", up),
+    new7_cm: cmAfter("Last 7 Days", up), base_cm: cmAfter("Snow Depth", up), season_cm: cmAfter("Year to Date", up),
+    mid_overnight_cm: cmAfter("Overnight", mid), mid_new24_cm: cmAfter("Last 24 Hours", mid), mid_new7_cm: cmAfter("Last 7 Days", mid),
+    mid_cm: cmAfter("Snow Depth", mid), mid_season_cm: cmAfter("Year to Date", mid), upper_label: "Back Bowls", updated: findDate(t)};
+  const l = t.match(/(\d+)\s+Lifts?,/); if (l) out.lifts_open = +l[1];
+  return out.new24_cm != null || out.base_cm != null ? clean(out) : null;
+}
+export function readSunshine(t, url){
+  const up_i = t.indexOf("Upper Mountain Snow Report"), mid_i = t.indexOf("Mid Mountain Snow Report");
+  if (up_i < 0 && mid_i < 0) return null;
+  const up = up_i >= 0 ? t.slice(up_i, up_i + 400) : "", mid = mid_i >= 0 ? t.slice(mid_i, mid_i + 500) : "";
+  const out = {source_name: "Sunshine Village mountain report", url,
+    new24_cm: cmAfter("24 Hours", mid) ?? cmAfter("24 Hours", up), overnight_cm: cmAfter("Overnight", mid), new48_cm: cmAfter("48 Hours", mid),
+    new7_cm: cmAfter("7 Days?", up) ?? cmAfter("7 Days?", mid), base_cm: cmAfter("Base", up), season_cm: cmAfter("Cumulative", up) || cmAfter("Year", t),
+    mid_new7_cm: cmAfter("7 Days?", mid), mid_cm: cmAfter("Settled Base", t), upper_label: "Upper mountain", updated: findDate(t)};
+  return out.new24_cm != null || out.base_cm != null ? clean(out) : null;
+}
+const READERS = {
+  louise: [["https://reports.skilouise.com/", readLouise], ["https://www.skilouise.com/snow-conditions/", readLouise]],
+  sunshine: [["https://www.skibanff.com/the-mountain/mountain-report/current-conditions", readSunshine]],
+};
+export function plausible(h, today){
+  if (!h || !h.updated || h.updated > today) return false;
+  for (const k of ["overnight_cm", "new24_cm", "new48_cm"]) if (h[k] != null && (h[k] < 0 || h[k] > 200)) return false;
+  for (const k of ["base_cm", "mid_cm"]) if (h[k] != null && (h[k] < 0 || h[k] > 800)) return false;
+  return true;
+}
+export async function refreshLive(env, now = Date.now()){
+  const today = mountainToday(now), done = {};
+  for (const [id, sources] of Object.entries(READERS)){
+    for (const [url, read] of sources){
+      try {
+        const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + now, {headers: UA, cf: {cacheTtl: 0}});
+        if (!r.ok) continue;
+        const h = read(textOf(await r.text()), url);
+        if (!plausible(h, today)) continue;
+        const prev = await env.SUBS.get("live:" + id);
+        const body = JSON.stringify(h);
+        if (!prev || JSON.parse(prev).body !== body) await env.SUBS.put("live:" + id, JSON.stringify({body, at: new Date(now).toISOString()}));
+        done[id] = h.updated; break;
+      } catch(e){}
+    }
+  }
+  return done;
+}
+// snow-report.json from GitHub with the live readings laid on top where they are newer
+export async function buildReport(env, now = Date.now()){
+  let base = {hills: {}};
+  try { const r = await fetch(REPORT_URL + "?t=" + Math.floor(now / 60000), {cf: {cacheTtl: 60}}); if (r.ok) base = await r.json(); } catch(e){}
+  base.hills = base.hills || {};
+  for (const id of Object.keys(READERS)){
+    const rec = await env.SUBS.get("live:" + id, "json"); if (!rec) continue;
+    const live = JSON.parse(rec.body), old = base.hills[id] || {};
+    if (old.updated && live.updated < old.updated) continue;
+    const keep = {}; for (const k of ["lifts_total", "runs_open", "runs_total", "closed", "summit_cm", "comment"]) if (old[k] != null && live[k] == null) keep[k] = old[k];
+    if (live.lifts_open == null && old.lifts_open != null && old.updated === live.updated) keep.lifts_open = old.lifts_open;
+    base.hills[id] = {...keep, ...live, live_at: rec.at};
+  }
+  base.live = new Date(now).toISOString();
+  return base;
+}
 const mountainToday = (now = Date.now()) => new Date(now - 7 * 3600e3).toISOString().slice(0, 10);   // Mountain Standard Time
 const subId = async endpoint => b64u.enc(await crypto.subtle.digest("SHA-256", enc.encode(endpoint))).slice(0, 32);
 
@@ -89,6 +174,9 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, {status: 204, headers: cors(req)});
     try {
       if (req.method === "GET" && url.pathname === "/vapid") return json(req, {key: env.VAPID_PUBLIC});
+      if (req.method === "GET" && url.pathname === "/report"){
+        const r = json(req, await buildReport(env)); r.headers.set("Cache-Control", "public, max-age=60"); return r;
+      }
       if (req.method === "POST" && url.pathname === "/subscribe"){
         const b = await readBody(req), sub = cleanSub(b.sub);
         if (!sub) return json(req, {ok: false, error: "That isn't a valid push subscription."}, 400);
@@ -116,13 +204,18 @@ export default {
     } catch(e){ return json(req, {ok: false, error: "Bad request"}, 400); }
   },
 
-  async scheduled(event, env, ctx){ ctx.waitUntil(runAlerts(env)); }
+  async scheduled(event, env, ctx){
+    ctx.waitUntil((async () => {
+      const now = event.scheduledTime || Date.now(), hour = new Date(now - 7 * 3600e3).getUTCHours();   // Mountain hour
+      await refreshLive(env, now);
+      if (hour >= 4 && hour <= 12) await runAlerts(env, now);
+    })());
+  }
 };
 
 export async function runAlerts(env, now = Date.now()){
   const today = mountainToday(now);
-  const r = await fetch(REPORT_URL + "?t=" + now, {cf: {cacheTtl: 0}}); if (!r.ok) return {error: "report " + r.status};
-  const report = await r.json();
+  const report = await buildReport(env, now);
   let cursor, sent = 0, removed = 0, checked = 0;
   do {
     const page = await env.SUBS.list({prefix: "sub:", cursor}); cursor = page.list_complete ? null : page.cursor;

@@ -24,8 +24,11 @@ app URLs relative so both addresses work. No build step, no package.json, no fra
   is stale > 48 h (`STALE_LIMIT_H`), but only in the daily `ALARM_HOUR` (8 am Mountain) run, so one email a day; the save step still runs. Writes the file only when hills or the
   set of error keys change (`same_content()`), so timestamps alone don't create commits.
 - `garmin-sync.yml` - twice daily, needs repo secrets.
-- Pow alerts are NOT a GitHub workflow: `worker/alerts.js` is a Cloudflare Worker (`skidays-alerts` on
-  goflywx.workers.dev, KV `skidays-alerts-subs`, VAPID key as Worker secret, cron `7 11-18 * * *`). The app subscribes
+- Pow alerts + live reports are NOT a GitHub workflow: `worker/alerts.js` is a Cloudflare Worker (`skidays-alerts` on
+  goflywx.workers.dev, KV `skidays-alerts-subs`, VAPID key as Worker secret, cron `*/10 * * * *`). Every 10 min it
+  re-reads Lake Louise + Sunshine (JS port of the resort readers in `scrape_snow.py`; keep them in step) into KV;
+  `GET /report` = snow-report.json with those on top, which the app loads first. GitHub's hourly cron is often
+  hours late, which is why this exists. The app subscribes
   through it (Settings → Pow alerts); it reads `snow-report.json` and sends Web Push. Redeploy through the Cloudflare
   API after editing the file. The service worker shows the notification (`push` event in `sw.js`).
 - `check.yml` - pytest, SHELL check, Playwright smoke test. Ignores data-only commits.
