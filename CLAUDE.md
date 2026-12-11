@@ -26,7 +26,10 @@ app URLs relative so both addresses work. No build step, no package.json, no fra
 - `garmin-sync.yml` - twice daily, needs repo secrets.
 - Pow alerts + live reports are NOT a GitHub workflow: `worker/alerts.js` is a Cloudflare Worker (`skidays-alerts` on
   goflywx.workers.dev, KV `skidays-alerts-subs`, VAPID key as Worker secret, cron `*/10 * * * *`). Every 10 min it
-  re-reads Lake Louise + Sunshine (JS port of the resort readers in `scrape_snow.py`; keep them in step) into KV;
+  re-reads Lake Louise + Sunshine, plus 4 of the 12 OnTheSnow hills in rotation (each ~every 30 min), into KV
+  (`live:<id>`; `live:status` logs the last run). These are JS ports of `scrape_snow.py`'s readers and `parse()`;
+  keep them in step (`tests/test_worker.py` compares them on the fixtures). Deploy = upload the file through the
+  Cloudflare API with `keep_bindings`;
   `GET /report` = snow-report.json with those on top, which the app loads first. GitHub's hourly cron is often
   hours late, which is why this exists. The app subscribes
   through it (Settings → Pow alerts); it reads `snow-report.json` and sends Web Push. Redeploy through the Cloudflare

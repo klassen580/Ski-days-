@@ -56,3 +56,19 @@ def test_worker_resort_readers_match_python(tmp_path):
         finally: S.fetch = orig
         want["url"] = "u"
         assert got[hid] == want, hid
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+@pytest.mark.parametrize("today", ["2026-12-11", "2026-01-03"])
+def test_worker_onthesnow_reader_matches_python(tmp_path, today):
+    import datetime, sys
+    sys.path.insert(0, os.path.join(HERE, "..", "scripts")); import scrape_snow as S
+    fx = os.path.join(HERE, "fixtures")
+    names = sorted(f[:-5] for f in os.listdir(fx) if f.startswith("onthesnow_"))
+    js = tmp_path / "o.mjs"
+    js.write_text("import * as W from %s; import fs from 'fs'; const out = {};\nfor (const f of %s) out[f] = W.parseOTS(W.textOf(fs.readFileSync(%s + '/' + f + '.html', 'utf8')), %s);\nconsole.log(JSON.stringify(out));"
+                  % (json.dumps("file://" + os.path.abspath(os.path.join(HERE, "..", "worker", "alerts.js"))), json.dumps(names), json.dumps(fx), json.dumps(today)))
+    got = json.loads(subprocess.check_output(["node", str(js)]))
+    now = datetime.datetime.fromisoformat(today + "T06:00")
+    for f in names:
+        assert got[f] == S.parse(S.text_of(open(os.path.join(fx, f + ".html")).read()), now), f

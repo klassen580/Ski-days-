@@ -1,6 +1,7 @@
 // Ski Days pow alerts + live hill reports: Cloudflare Worker (skidays-alerts).
-// Every 10 minutes it reads Lake Louise's and Sunshine's own snow reports (GitHub's hourly job is often hours late)
-// and keeps them in KV; GET /report serves snow-report.json with those live readings on top.
+// Every 10 minutes it reads Lake Louise's and Sunshine's own snow reports, plus a rotating batch of the other Western
+// Canada hills from OnTheSnow (each about every 30 minutes), and keeps them in KV (GitHub's hourly job is often hours
+// late). GET /report serves snow-report.json with those live readings on top.
 // Anyone using the app can subscribe from Settings → Pow alerts. Every hour in the morning (Mountain time)
 // it reads the app's snow-report.json and sends a Web Push to each subscriber whose hills got enough new snow.
 // Bindings: SUBS (KV), VAPID_PUBLIC (plain text, base64url raw P-256 key), VAPID_PRIVATE_JWK (secret).
@@ -112,15 +113,60 @@ const READERS = {
   louise: [["https://reports.skilouise.com/", readLouise], ["https://www.skilouise.com/snow-conditions/", readLouise]],
   sunshine: [["https://www.skibanff.com/the-mountain/mountain-report/current-conditions", readSunshine]],
 };
+// ---------- OnTheSnow (every other hill); port of parse() in scripts/scrape_snow.py ----------
+const OTS = {   // working slug first (from snow-report.json), then fallbacks
+  norquay: ["alberta/ski-banff-norquay", "alberta/mt-norquay"], nakiska: ["alberta/nakiska-ski-area"], marmot: ["alberta/marmot-basin"],
+  castle: ["alberta/castle-mountain", "alberta/castle-mountain-resort"], kickinghorse: ["british-columbia/kicking-horse"],
+  revelstoke: ["british-columbia/revelstoke-mountain"], fernie: ["british-columbia/fernie-alpine"], panorama: ["british-columbia/panorama-mountain-village"],
+  kimberley: ["british-columbia/kimberley", "british-columbia/kimberley-alpine-resort"], whistler: ["british-columbia/whistler-blackcomb"],
+  bigwhite: ["british-columbia/big-white"], sunpeaks: ["british-columbia/sun-peaks"],
+};
+const OTS_PER_RUN = 4;   // 12 hills / 4 per 10-minute run = each hill every 30 minutes
+const MON3 = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const NUM = "(\\d+(?:\\.\\d+)?)", UNIT = "\\s*(\"|”|″|in\\b|cm\\b)";
+const pyRound = v => { const f = Math.floor(v), d = v - f; return d > 0.5 || (d === 0.5 && f % 2) ? f + 1 : f; };   // Python's round()
+const toCm = (v, unit) => pyRound(unit.startsWith("cm") ? +v : +v * 2.54);
+export function parseOTS(t, today){
+  const out = {}, [Y, M, D] = today.split("-").map(Number);
+  let m = t.match(/Snow Report Last Updated:?\s*([A-Z][a-z]{2})\w*\.?\s+(\d{1,2})/);
+  if (m && MON3.includes(m[1])){
+    let y = Y; const mo = MON3.indexOf(m[1]) + 1, d = +m[2];
+    if (Date.UTC(y, mo - 1, d) > Date.UTC(Y, M - 1, D) + 2 * 864e5) y--;   // "Dec 30" read in January
+    out.updated = `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  if ((m = t.match(new RegExp("is a " + NUM + UNIT + " base depth")))) out.base_cm = toCm(m[1], m[2]);
+  if ((m = t.match(new RegExp("Mid Mountain\\s*" + NUM + UNIT)))) out.mid_cm = toCm(m[1], m[2]);
+  if ((m = t.match(new RegExp("Summit\\s*(?:[\\d,]+\\s*(?:'|ft|m)\\s*)?" + NUM + UNIT)))) out.summit_cm = toCm(m[1], m[2]);
+  const DAY = "(Mon|Tue|Wed|Thu|Fri|Sat|Sun|Today)";
+  if ((m = t.match(new RegExp("(?:5|7)-day total\\s*" + NUM + UNIT + "\\s*((?:" + NUM + UNIT + "\\s*" + DAY + "\\s*)+)")))){
+    out.recent_total_cm = toCm(m[1], m[2]);
+    const days = [...m[3].matchAll(new RegExp(NUM + UNIT + "\\s*" + DAY, "g"))].map(x => ({label: x[3], cm: toCm(x[1], x[2])}));
+    out.days = days;
+    if (days.length){ out.new24_cm = days[days.length - 1].cm; out.new48_cm = days.slice(-2).reduce((a, x) => a + x.cm, 0); out.latest_label = days[days.length - 1].label; }
+  } else if (/No recent snowfall reported/.test(t)){ out.new24_cm = 0; out.new48_cm = 0; }
+  if ((m = t.match(/Lifts Open\s*(\d+)\s*\/\s*(\d+)/) || t.match(/with (\d+) of (\d+) lifts open/))){ out.lifts_open = +m[1]; out.lifts_total = +m[2]; }
+  if ((m = t.match(/Runs Open\s*(\d+)\s*\/\s*(\d+)/))){ out.runs_open = +m[1]; out.runs_total = +m[2]; }
+  if ((m = t.match(/Snow Reporter Comments?:?\s*([\s\S]{10,240}?)(?:\s+(?:SkiGPT|Read more|Lifts Open|Resort Overview|Powder Alerts)|$)/))) out.comment = m[1].trim();
+  out.closed = /is closed for the season/.test(t);
+  return out;
+}
 export function plausible(h, today){
   if (!h || !h.updated || h.updated > today) return false;
   for (const k of ["overnight_cm", "new24_cm", "new48_cm"]) if (h[k] != null && (h[k] < 0 || h[k] > 200)) return false;
-  for (const k of ["base_cm", "mid_cm"]) if (h[k] != null && (h[k] < 0 || h[k] > 800)) return false;
+  for (const k of ["base_cm", "mid_cm", "summit_cm"]) if (h[k] != null && (h[k] < 0 || h[k] > 1200)) return false;
+  for (const d of h.days || []) if (!(d.cm >= 0 && d.cm <= 250)) return false;
+  if (h.lifts_total != null && !(h.lifts_total > 0 && h.lifts_total <= 100 && h.lifts_open >= 0 && h.lifts_open <= h.lifts_total)) return false;
+  if (!["new24_cm", "base_cm", "mid_cm", "recent_total_cm", "new7_cm"].some(k => h[k] != null) && !h.closed) return false;
   return true;
 }
 export async function refreshLive(env, now = Date.now()){
   const today = mountainToday(now), done = {}, log = {};
-  for (const [id, sources] of Object.entries(READERS)){
+  const ids = Object.keys(OTS), start = (Math.floor(now / 600e3) * OTS_PER_RUN) % ids.length;
+  const batch = Array.from({length: Math.min(OTS_PER_RUN, ids.length)}, (_, i) => ids[(start + i) % ids.length]);
+  const sourcesFor = {...READERS};
+  for (const id of batch) sourcesFor[id] = OTS[id].map(p => [`https://www.onthesnow.com/${p}/skireport`, (t, url) => {
+    const h = parseOTS(t, today); return h.updated || h.base_cm != null ? {...h, url, source_name: "OnTheSnow"} : null; }]);
+  for (const [id, sources] of Object.entries(sourcesFor)){
     for (const [url, read] of sources){
       try {
         const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + now, {headers: UA, cf: {cacheTtl: 0}});
@@ -149,7 +195,7 @@ export async function buildReport(env, now = Date.now()){
   let base = {hills: {}};
   try { const r = await fetch(REPORT_URL + "?t=" + Math.floor(now / 60000), {cf: {cacheTtl: 60}}); if (r.ok) base = await r.json(); } catch(e){}
   base.hills = base.hills || {};
-  for (const id of Object.keys(READERS)){
+  for (const id of [...Object.keys(READERS), ...Object.keys(OTS)]){
     const rec = await env.SUBS.get("live:" + id, "json"); if (!rec) continue;
     const live = JSON.parse(rec.body), old = base.hills[id] || {};
     if (old.updated && live.updated < old.updated) continue;
