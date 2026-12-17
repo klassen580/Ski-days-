@@ -2,7 +2,7 @@
  "errors": {
   "winsport": "alberta/winsport-canada-olympic-park: HTTP Error 404: Not Found"
  },
- "generated": "2026-12-17T09:33-07:00",
+ "generated": "2026-12-17T14:12-07:00",
  "hills": {
   "bigwhite": {
    "base_cm": 89,
@@ -35,7 +35,7 @@
    "new24_cm": 5,
    "new48_cm": 6,
    "recent_total_cm": 20,
-   "runs_open": 9,
+   "runs_open": 64,
    "runs_total": 119,
    "source_name": "OnTheSnow",
    "summit_cm": 89,
@@ -45,10 +45,6 @@
   "castle": {
    "closed": false,
    "days": [
-    {
-     "cm": 38,
-     "label": "Sat"
-    },
     {
      "cm": 5,
      "label": "Sun"
@@ -64,19 +60,23 @@
     {
      "cm": 3,
      "label": "Wed"
+    },
+    {
+     "cm": 0,
+     "label": "Today"
     }
    ],
-   "latest_label": "Wed",
+   "latest_label": "Today",
    "lifts_open": 4,
    "lifts_total": 7,
    "mid_cm": 64,
-   "new24_cm": 3,
-   "new48_cm": 8,
-   "recent_total_cm": 51,
+   "new24_cm": 0,
+   "new48_cm": 3,
+   "recent_total_cm": 13,
    "runs_open": 34,
    "runs_total": 117,
    "source_name": "OnTheSnow",
-   "updated": "2026-12-16",
+   "updated": "2026-12-17",
    "url": "https://www.onthesnow.com/alberta/castle-mountain/skireport"
   },
   "fernie": {
@@ -197,7 +197,7 @@
    "new24_cm": 0,
    "new7_cm": 66,
    "overnight_cm": 0,
-   "runs_open": 40,
+   "runs_open": 41,
    "runs_total": 171,
    "season_cm": 160,
    "source_name": "Lake Louise snow report",
@@ -231,9 +231,9 @@
     }
    ],
    "latest_label": "Today",
-   "lifts_open": 4,
+   "lifts_open": 6,
    "lifts_total": 7,
-   "mid_cm": 61,
+   "mid_cm": 53,
    "new24_cm": 0,
    "new48_cm": 2,
    "recent_total_cm": 8,
@@ -379,7 +379,7 @@
      "label": "Wed"
     },
     {
-     "cm": 3,
+     "cm": 5,
      "label": "Today"
     }
    ],
@@ -387,8 +387,8 @@
    "lifts_open": 3,
    "lifts_total": 5,
    "mid_cm": 109,
-   "new24_cm": 3,
-   "new48_cm": 5,
+   "new24_cm": 5,
+   "new48_cm": 7,
    "recent_total_cm": 33,
    "runs_open": 20,
    "runs_total": 42,
@@ -446,7 +446,7 @@
    "new24_cm": 0,
    "new7_cm": 43,
    "overnight_cm": 0,
-   "runs_open": 71,
+   "runs_open": 72,
    "runs_total": 140,
    "season_cm": 165,
    "source_name": "Sunshine Village mountain report",
