@@ -13,7 +13,7 @@
   "whistler": "implausible: no snow numbers found",
   "winsport": "alberta/winsport-canada-olympic-park: HTTP Error 404: Not Found"
  },
- "generated": "2026-12-18T11:53-07:00",
+ "generated": "2026-12-18T15:46-07:00",
  "hills": {
   "bigwhite": {
    "base_cm": 89,
@@ -427,7 +427,7 @@
   "sunshine": {
    "base_cm": 105,
    "closed": false,
-   "lifts_open": 10,
+   "lifts_open": 6,
    "lifts_total": 12,
    "mid_cm": 79,
    "mid_new7_cm": 29,
