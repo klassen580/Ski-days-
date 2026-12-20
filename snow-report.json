@@ -14,7 +14,7 @@
   "whistler": "implausible: no snow numbers found",
   "winsport": "alberta/winsport-canada-olympic-park: HTTP Error 404: Not Found"
  },
- "generated": "2026-12-20T06:17-07:00",
+ "generated": "2026-12-20T11:20-07:00",
  "hills": {
   "bigwhite": {
    "base_cm": 89,
@@ -433,11 +433,11 @@
    "closed": false,
    "lifts_open": 11,
    "lifts_total": 12,
-   "mid_cm": 106,
-   "mid_new7_cm": 37,
-   "new24_cm": 2,
-   "new7_cm": 39,
-   "season_cm": 194,
+   "mid_cm": 86,
+   "mid_new7_cm": 39,
+   "new24_cm": 3,
+   "new7_cm": 41,
+   "season_cm": 198,
    "source_name": "Sunshine Village mountain report",
    "summit_cm": 114,
    "updated": "2026-12-20",
