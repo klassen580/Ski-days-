@@ -14,7 +14,7 @@
   "whistler": "implausible: no snow numbers found",
   "winsport": "alberta/winsport-canada-olympic-park: HTTP Error 404: Not Found"
  },
- "generated": "2026-12-26T09:23-07:00",
+ "generated": "2026-12-26T17:45-07:00",
  "hills": {
   "bigwhite": {
    "base_cm": 89,
@@ -440,7 +440,7 @@
    "overnight_cm": 3,
    "season_cm": 230,
    "source_name": "Sunshine Village mountain report",
-   "summit_cm": 117,
+   "summit_cm": 127,
    "updated": "2026-12-26",
    "upper_label": "Upper mountain",
    "url": "https://www.skibanff.com/the-mountain/mountain-report/current-conditions"
