@@ -14,7 +14,7 @@
   "whistler": "implausible: no snow numbers found",
   "winsport": "alberta/winsport-canada-olympic-park: HTTP Error 404: Not Found"
  },
- "generated": "2026-12-29T10:59-07:00",
+ "generated": "2026-12-30T08:07-07:00",
  "hills": {
   "bigwhite": {
    "base_cm": 89,
@@ -161,22 +161,22 @@
    "url": "https://www.onthesnow.com/british-columbia/kimberley/skireport"
   },
   "louise": {
-   "base_cm": 82,
+   "base_cm": 78,
    "closed": false,
    "lifts_open": 13,
    "lifts_total": 13,
-   "mid_cm": 68,
+   "mid_cm": 65,
    "mid_new24_cm": 0,
-   "mid_new7_cm": 19,
+   "mid_new7_cm": 18,
    "mid_overnight_cm": 0,
    "mid_season_cm": 191,
    "new24_cm": 0,
-   "new7_cm": 23,
+   "new7_cm": 22,
    "overnight_cm": 0,
    "season_cm": 229,
    "source_name": "Lake Louise snow report",
-   "summit_cm": 81,
-   "updated": "2026-12-29",
+   "summit_cm": 79,
+   "updated": "2026-12-30",
    "upper_label": "Back Bowls",
    "url": "https://reports.skilouise.com/"
   },
@@ -429,17 +429,17 @@
    "url": "https://www.onthesnow.com/british-columbia/sun-peaks/skireport"
   },
   "sunshine": {
-   "base_cm": 129,
+   "base_cm": 126,
    "closed": false,
    "lifts_open": 12,
    "lifts_total": 12,
-   "mid_cm": 95,
-   "mid_new7_cm": 36,
-   "new7_cm": 45,
-   "season_cm": 253,
+   "mid_cm": 93,
+   "mid_new7_cm": 34,
+   "new7_cm": 43,
+   "season_cm": 254,
    "source_name": "Sunshine Village mountain report",
-   "summit_cm": 130,
-   "updated": "2026-12-29",
+   "summit_cm": 127,
+   "updated": "2026-12-30",
    "upper_label": "Upper mountain",
    "url": "https://www.skibanff.com/the-mountain/mountain-report/current-conditions"
   },
